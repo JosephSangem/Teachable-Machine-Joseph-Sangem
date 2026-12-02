@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Image Classifier Studio</title>
+    <!-- Load Tailwind CSS for responsive, modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Load TensorFlow.js and Teachable Machine Image Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-indigo-500 selection:text-white flex flex-col">
+
+    <!-- Top Navigation Header -->
+    <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md sticky top-0 z-20">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <!-- App Logo Icon -->
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Teachable Machine Studio</h1>
+                    <p class="text-xs text-slate-400">Real-Time Neural Image Classification</p>
+                </div>
+            </div>
+
+            <!-- Model Status Pill -->
+            <div id="status-badge" class="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-800/90 border border-slate-700 text-xs font-medium text-amber-300 shadow-sm">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                <span id="status-text">Initializing Model...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+        
+        <!-- Dismissible Error Banner (Replaces native alerts) -->
+        <div id="error-banner" class="hidden mb-6 p-4 rounded-2xl bg-rose-950/70 border border-rose-500/40 text-rose-200 flex items-start justify-between gap-4 shadow-lg">
+            <div class="flex items-start gap-3">
+                <svg class="w-5 h-5 text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <div>
+                    <h3 class="text-sm font-semibold text-rose-100">Notice</h3>
+                    <p id="error-message" class="text-xs sm:text-sm text-rose-200/90 mt-0.5"></p>
+                </div>
+            </div>
+            <button type="button" onclick="hideError()" class="p-1.5 rounded-lg text-rose-300 hover:bg-rose-900/60 transition-colors" aria-label="Dismiss error">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        <!-- Two-Column Responsive Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            
+            <!-- Left Column: Visual Input Studio (Webcam & Upload) -->
+            <section class="lg:col-span-6 bg-slate-900/80 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl">
+                
+                <!-- Mode Switcher Tabs -->
+                <div class="flex p-1.5 rounded-2xl bg-slate-950/90 border border-slate-800/80 mb-6">
+                    <button id="tab-webcam" type="button" onclick="switchMode('webcam')" class="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all bg-indigo-600 text-white shadow-md">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        Live Webcam
+                    </button>
+                    <button id="tab-upload" type="button" onclick="switchMode('upload')" class="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all text-slate-400 hover:text-slate-200">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        Upload Image
+                    </button>
+                </div>
+
+                <!-- WEBCAM PANEL -->
+                <div id="panel-webcam" class="space-y-5">
+                    <!-- Viewport Container -->
+                    <div class="relative w-full aspect-square max-w-md mx-auto rounded-2xl bg-slate-950 border-2 border-dashed border-slate-800 overflow-hidden flex items-center justify-center shadow-inner">
+                        
+                        <!-- Idle Placeholder -->
+                        <div id="webcam-placeholder" class="text-center p-6 flex flex-col items-center">
+                            <div class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mb-4 text-slate-400">
+                                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                            </div>
+                            <p class="text-sm font-medium text-slate-300">Camera is currently off</p>
+                            <p class="text-xs text-slate-500 mt-1 max-w-xs">Click "Start Camera" below to analyze live video frames in real time.</p>
+                        </div>
+
+                        <!-- Live Canvas Mount -->
+                        <div id="webcam-container" class="hidden w-full h-full flex items-center justify-center [&>canvas]:w-full [&>canvas]:h-full [&>canvas]:object-cover"></div>
+
+                        <!-- Live Indicator Overlay -->
+                        <div id="live-pill" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-md border border-slate-700/70 flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            <span>LIVE</span>
+                        </div>
+                    </div>
+
+                    <!-- Webcam Controls -->
+                    <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+                        <button id="btn-toggle-webcam" type="button" onclick="toggleWebcam()" class="flex-1 sm:flex-initial min-w-[160px] py-3 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2">
+                            <svg id="cam-btn-icon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span id="cam-btn-text">Start Camera</span>
+                        </button>
+
+                        <button id="btn-flip-webcam" type="button" onclick="toggleFlip()" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-sm border border-slate-700 transition-all flex items-center justify-center gap-2" title="Mirror horizontal video">
+                            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                            </svg>
+                            <span id="flip-btn-text">Mirror: On</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- IMAGE UPLOAD PANEL -->
+                <div id="panel-upload" class="hidden space-y-5">
+                    <!-- Drag & Drop / Preview Area -->
+                    <div id="drop-zone" onclick="document.getElementById('file-input').click()" class="relative w-full aspect-square max-w-md mx-auto rounded-2xl bg-slate-950 border-2 border-dashed border-slate-700 hover:border-indigo-500 transition-colors cursor-pointer overflow-hidden flex items-center justify-center group">
+                        <input id="file-input" type="file" accept="image/*" class="hidden" onchange="handleFileSelect(event)">
+
+                        <!-- Upload Prompt -->
+                        <div id="upload-prompt" class="text-center p-6 flex flex-col items-center">
+                            <div class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 group-hover:border-indigo-500/50 group-hover:text-indigo-400 flex items-center justify-center mb-4 text-slate-400 transition-colors">
+                                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                </svg>
+                            </div>
+                            <p class="text-sm font-medium text-slate-200">Click to browse or drag & drop</p>
+                            <p class="text-xs text-slate-500 mt-1">Supports JPG, PNG, WebP, or GIF</p>
+                        </div>
+
+                        <!-- Uploaded Image Preview -->
+                        <img id="uploaded-image-preview" alt="Uploaded preview" class="hidden w-full h-full object-contain bg-slate-950">
+                    </div>
+
+                    <!-- Upload Controls -->
+                    <div class="flex items-center justify-center gap-3 pt-1">
+                        <button type="button" onclick="document.getElementById('file-input').click()" class="py-3 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition-all flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                            </svg>
+                            Choose Image File
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Column: Real-Time Predictions Dashboard -->
+            <section class="lg:col-span-6 bg-slate-900/80 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-5">
+                        <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                            <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                            </svg>
+                            Classification Output
+                        </h2>
+                        <span id="class-count-badge" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-800 text-slate-400 border border-slate-700/70">
+                            -- Classes
+                        </span>
+                    </div>
+
+                    <!-- Top Prediction Highlight Card -->
+                    <div class="p-5 rounded-2xl bg-gradient-to-br from-indigo-950/80 via-slate-900 to-slate-900 border border-indigo-500/30 mb-6 shadow-inner">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Top Prediction</span>
+                            <span id="top-confidence-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                0.0%
+                            </span>
+                        </div>
+                        <div id="top-class-name" class="text-2xl sm:text-3xl font-bold text-white truncate mt-1">
+                            Waiting for input...
+                        </div>
+                        <p id="top-class-subtext" class="text-xs text-slate-400 mt-1.5">
+                            Start the webcam or upload an image to run inference.
+                        </p>
+                    </div>
+
+                    <!-- All Classes Breakdown List -->
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between text-xs font-medium text-slate-400 px-1">
+                            <span>All Model Classes</span>
+                            <span>Confidence</span>
+                        </div>
+                        <div id="label-container" class="space-y-3">
+                            <!-- Skeleton loaders while model initializes -->
+                            <div class="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 animate-pulse">
+                                <div class="h-4 bg-slate-800 rounded w-1/3 mb-2.5"></div>
+                                <div class="h-2.5 bg-slate-800 rounded-full w-full"></div>
+                            </div>
+                            <div class="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 animate-pulse">
+                                <div class="h-4 bg-slate-800 rounded w-1/4 mb-2.5"></div>
+                                <div class="h-2.5 bg-slate-800 rounded-full w-full"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Model Metadata Footer -->
+                <div class="mt-8 pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <span>Model ID: <code class="text-slate-400 bg-slate-950 px-1.5 py-0.5 rounded">KJwiFbYgQ</code></span>
+                    <span>Powered by TensorFlow.js</span>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script type="text/javascript">
+        // Teachable Machine Model Base URL
+        const MODEL_URL = "https://teachablemachine.withgoogle.com/models/KJwiFbYgQ/";
+
+        // Application State
+        let model = null;
+        let webcam = null;
+        let maxPredictions = 0;
+        let isWebcamRunning = false;
+        let isFlipped = true;
+        let animationFrameId = null;
+        let currentMode = "webcam"; // 'webcam' or 'upload'
+
+        // DOM References
+        const statusDot = document.getElementById("status-dot");
+        const statusText = document.getElementById("status-text");
+        const labelContainer = document.getElementById("label-container");
+        const topClassName = document.getElementById("top-class-name");
+        const topConfidenceBadge = document.getElementById("top-confidence-badge");
+        const topClassSubtext = document.getElementById("top-class-subtext");
+        const classCountBadge = document.getElementById("class-count-badge");
+
+        /**
+         * Updates the top status indicator badge.
+         */
+        function setStatus(text, type = "loading") {
+            statusText.textContent = text;
+            statusDot.className = "w-2 h-2 rounded-full";
+            if (type === "ready") {
+                statusDot.classList.add("bg-emerald-400");
+                statusText.className = "text-emerald-300";
+            } else if (type === "active") {
+                statusDot.classList.add("bg-indigo-400", "animate-ping");
+                statusText.className = "text-indigo-300";
+            } else if (type === "error") {
+                statusDot.classList.add("bg-rose-400");
+                statusText.className = "text-rose-300";
+            } else {
+                statusDot.classList.add("bg-amber-400", "animate-pulse");
+                statusText.className = "text-amber-300";
+            }
+        }
+
+        /**
+         * Displays a friendly, non-blocking error message banner.
+         */
+        function showError(msg) {
+            const banner = document.getElementById("error-banner");
+            const msgEl = document.getElementById("error-message");
+            msgEl.textContent = msg;
+            banner.classList.remove("hidden");
+        }
+
+        /**
+         * Hides the error banner.
+         */
+        function hideError() {
+            document.getElementById("error-banner").classList.add("hidden");
+        }
+
+        /**
+         * Preloads the Teachable Machine model on page load so class labels appear immediately.
+         */
+        async function loadModel() {
+            try {
+                setStatus("Loading Model...", "loading");
+                const modelURL = MODEL_URL + "model.json";
+                const metadataURL = MODEL_URL + "metadata.json";
+
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+                const classLabels = model.getClassLabels();
+
+                classCountBadge.textContent = `${maxPredictions} ${maxPredictions === 1 ? "Class" : "Classes"}`;
+                buildPredictionRows(classLabels);
+                setStatus("Model Ready", "ready");
+            } catch (error) {
+                console.error("Failed to load Teachable Machine model:", error);
+                setStatus("Model Load Failed", "error");
+                showError("Could not load the Teachable Machine model. Please check your internet connection and verify that the model URL is publicly accessible.");
+            }
+        }
+
+        /**
+         * Builds clean progress bar cards for every class in the model.
+         */
+        function buildPredictionRows(labels) {
+            labelContainer.innerHTML = "";
+            for (let i = 0; i < maxPredictions; i++) {
+                const className = labels[i] || `Class ${i + 1}`;
+                const row = document.createElement("div");
+                row.id = `class-row-${i}`;
+                row.className = "p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/90 transition-all duration-200";
+                row.innerHTML = `
+                    <div class="flex items-center justify-between text-sm mb-2">
+                        <span id="class-label-${i}" class="font-medium text-slate-200 truncate pr-2">${className}</span>
+                        <span id="class-prob-${i}" class="font-mono text-xs font-semibold text-slate-400">0.0%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="class-bar-${i}" class="h-full bg-indigo-500 rounded-full transition-all duration-150 ease-out" style="width: 0%"></div>
+                    </div>
+                `;
+                labelContainer.appendChild(row);
+            }
+        }
+
+        /**
+         * Switches between Live Webcam mode and Image Upload mode.
+         */
+        async function switchMode(mode) {
+            if (currentMode === mode) return;
+            currentMode = mode;
+            hideError();
+
+            const tabWebcam = document.getElementById("tab-webcam");
+            const tabUpload = document.getElementById("tab-upload");
+            const panelWebcam = document.getElementById("panel-webcam");
+            const panelUpload = document.getElementById("panel-upload");
+
+            if (mode === "webcam") {
+                tabWebcam.className = "flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all bg-indigo-600 text-white shadow-md";
+                tabUpload.className = "flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all text-slate-400 hover:text-slate-200";
+                panelWebcam.classList.remove("hidden");
+                panelUpload.classList.add("hidden");
+            } else {
+                // Stop webcam automatically when switching to upload tab
+                if (isWebcamRunning) {
+                    await stopWebcam();
+                }
+                tabUpload.className = "flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all bg-indigo-600 text-white shadow-md";
+                tabWebcam.className = "flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all text-slate-400 hover:text-slate-200";
+                panelUpload.classList.remove("hidden");
+                panelWebcam.classList.add("hidden");
+
+                // Re-predict if an image is already loaded
+                const imgEl = document.getElementById("uploaded-image-preview");
+                if (!imgEl.classList.contains("hidden") && imgEl.src) {
+                    await predictElement(imgEl);
+                }
+            }
+        }
+
+        /**
+         * Toggles the webcam on or off.
+         */
+        async function toggleWebcam() {
+            if (isWebcamRunning) {
+                await stopWebcam();
+            } else {
+                await startWebcam();
+            }
+        }
+
+        /**
+         * Initializes and starts the webcam feed.
+         */
+        async function startWebcam() {
+            hideError();
+            if (!model) {
+                await loadModel();
+                if (!model) return;
+            }
+
+            const btn = document.getElementById("btn-toggle-webcam");
+            const btnText = document.getElementById("cam-btn-text");
+            btn.disabled = true;
+            btnText.textContent = "Starting Camera...";
+
+            try {
+                // Setup Teachable Machine Webcam helper
+                webcam = new tmImage.Webcam(400, 400, isFlipped);
+                await webcam.setup(); // Request camera access
+                await webcam.play();
+
+                isWebcamRunning = true;
+                setStatus("Camera Active", "active");
+
+                // Mount canvas into container
+                const container = document.getElementById("webcam-container");
+                container.innerHTML = "";
+                container.appendChild(webcam.canvas);
+                container.classList.remove("hidden");
+                document.getElementById("webcam-placeholder").classList.add("hidden");
+                document.getElementById("live-pill").classList.remove("hidden");
+
+                // Update button appearance to Stop
+                btn.className = "flex-1 sm:flex-initial min-w-[160px] py-3 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white font-semibold text-sm shadow-lg shadow-rose-600/25 transition-all flex items-center justify-center gap-2";
+                btnText.textContent = "Stop Camera";
+                document.getElementById("cam-btn-icon").innerHTML = `
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+                `;
+
+                // Begin animation loop
+                animationFrameId = window.requestAnimationFrame(webcamLoop);
+            } catch (err) {
+                console.error("Webcam access error:", err);
+                isWebcamRunning = false;
+                setStatus("Camera Error", "error");
+                btnText.textContent = "Start Camera";
+                showError("Unable to access your webcam. Please grant camera permissions in your browser settings or use the 'Upload Image' tab instead.");
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        /**
+         * Stops the webcam stream and resets UI states.
+         */
+        async function stopWebcam() {
+            isWebcamRunning = false;
+            if (animationFrameId) {
+                window.cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            if (webcam) {
+                try {
+                    await webcam.stop();
+                } catch (e) {
+                    console.warn("Error stopping webcam:", e);
+                }
+                webcam = null;
+            }
+
+            document.getElementById("webcam-container").classList.add("hidden");
+            document.getElementById("webcam-placeholder").classList.remove("hidden");
+            document.getElementById("live-pill").classList.add("hidden");
+
+            const btn = document.getElementById("btn-toggle-webcam");
+            btn.className = "flex-1 sm:flex-initial min-w-[160px] py-3 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2";
+            document.getElementById("cam-btn-text").textContent = "Start Camera";
+            document.getElementById("cam-btn-icon").innerHTML = `
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            `;
+
+            if (model) {
+                setStatus("Model Ready", "ready");
+            }
+        }
+
+        /**
+         * Toggles horizontal mirroring on the webcam feed.
+         */
+        async function toggleFlip() {
+            isFlipped = !isFlipped;
+            document.getElementById("flip-btn-text").textContent = `Mirror: ${isFlipped ? "On" : "Off"}`;
+            if (isWebcamRunning) {
+                await stopWebcam();
+                await startWebcam();
+            }
+        }
+
+        /**
+         * Main frame-by-frame loop for live webcam classification.
+         */
+        async function webcamLoop() {
+            if (!isWebcamRunning || !webcam) return;
+            webcam.update();
+            await predictElement(webcam.canvas);
+            animationFrameId = window.requestAnimationFrame(webcamLoop);
+        }
+
+        /**
+         * Handles file selection from input or drag-and-drop.
+         */
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                processImageFile(file);
+            }
+        }
+
+        /**
+         * Reads an uploaded image file and runs model prediction on it.
+         */
+        function processImageFile(file) {
+            hideError();
+            if (!file.type.startsWith("image/")) {
+                showError("Please upload a valid image file (JPG, PNG, WebP, or GIF).");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const imgEl = document.getElementById("uploaded-image-preview");
+                imgEl.onload = async function () {
+                    document.getElementById("upload-prompt").classList.add("hidden");
+                    imgEl.classList.remove("hidden");
+                    await predictElement(imgEl);
+                };
+                imgEl.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        /**
+         * Runs model.predict() on any HTMLImageElement, HTMLVideoElement, or HTMLCanvasElement
+         * and updates the dashboard UI with confidence scores.
+         */
+        async function predictElement(imageSource) {
+            if (!model) return;
+
+            try {
+                const predictions = await model.predict(imageSource);
+
+                // Find highest probability class
+                let bestIndex = 0;
+                let highestProb = -1;
+
+                for (let i = 0; i < maxPredictions; i++) {
+                    if (predictions[i].probability > highestProb) {
+                        highestProb = predictions[i].probability;
+                        bestIndex = i;
+                    }
+                }
+
+                // Update Top Prediction Highlight Card
+                const bestClass = predictions[bestIndex];
+                const bestPercent = (bestClass.probability * 100).toFixed(1);
+                topClassName.textContent = bestClass.className;
+                topConfidenceBadge.textContent = `${bestPercent}%`;
+                topClassSubtext.textContent = `Highest confidence match across ${maxPredictions} classes`;
+
+                // Update Individual Progress Bars
+                for (let i = 0; i < maxPredictions; i++) {
+                    const prob = predictions[i].probability;
+                    const percent = (prob * 100).toFixed(1);
+                    const isWinner = i === bestIndex && prob > 0.01;
+
+                    const rowEl = document.getElementById(`class-row-${i}`);
+                    const labelEl = document.getElementById(`class-label-${i}`);
+                    const probEl = document.getElementById(`class-prob-${i}`);
+                    const barEl = document.getElementById(`class-bar-${i}`);
+
+                    if (rowEl && labelEl && probEl && barEl) {
+                        labelEl.textContent = predictions[i].className;
+                        probEl.textContent = `${percent}%`;
+                        barEl.style.width = `${percent}%`;
+
+                        if (isWinner) {
+                            rowEl.className = "p-3.5 rounded-xl bg-indigo-950/50 border border-indigo-500/50 transition-all duration-200 shadow-sm";
+                            labelEl.className = "font-semibold text-white truncate pr-2";
+                            probEl.className = "font-mono text-xs font-bold text-indigo-300";
+                            barEl.className = "h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-150 ease-out";
+                        } else {
+                            rowEl.className = "p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/90 transition-all duration-200";
+                            labelEl.className = "font-medium text-slate-300 truncate pr-2";
+                            probEl.className = "font-mono text-xs font-semibold text-slate-400";
+                            barEl.className = "h-full bg-slate-600 rounded-full transition-all duration-150 ease-out";
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error("Prediction error:", err);
+            }
+        }
+
+        // Setup Drag-and-Drop listeners on the Upload Drop Zone
+        const dropZone = document.getElementById("drop-zone");
+        ["dragenter", "dragover", "dragleave", "drop"].forEach(eventName => {
+            dropZone.addEventListener(eventName, e => {
+                e.preventDefault();
+                e.stopPropagation();
+            }, false);
+        });
+
+        ["dragenter", "dragover"].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => {
+                dropZone.classList.add("border-indigo-500", "bg-indigo-950/20");
+            }, false);
+        });
+
+        ["dragleave", "drop"].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => {
+                dropZone.classList.remove("border-indigo-500", "bg-indigo-950/20");
+            }, false);
+        });
+
+        dropZone.addEventListener("drop", e => {
+            const files = e.dataTransfer.files;
+            if (files && files.length > 0) {
+                processImageFile(files[0]);
+            }
+        }, false);
+
+        // Initialize the model automatically when the page loads
+        window.addEventListener("DOMContentLoaded", loadModel);
+    </script>
+</body>
+</html>
